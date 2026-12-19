@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split 3500 frigorías en 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;600&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14313a;--steel:#dfe6ea;--panel:#f6f8f9;--copper:#c8773a;--cold:#3b8fb8}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:15px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);background:#e9eef2}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ui{position:fixed;top:12px;right:12px;bottom:12px;width:330px;overflow:auto;padding:16px;background:var(--panel);border:1px solid #c5d0d6;border-radius:6px;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font:600 24px/1.1 "Barlow Semi Condensed",sans-serif}
+h2{margin:0 0 4px;font:600 18px "Barlow Semi Condensed",sans-serif}
+.spec{margin:4px 0 0;color:#4d6670;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-weight:500;padding:7px 11px;border:1px solid #9fb0b8;background:#fff;color:var(--ink);border-radius:4px;cursor:pointer}
+button:hover{background:var(--steel)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cold);outline-offset:2px}
+button.main,button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.slider{display:flex;flex-direction:column;gap:4px;font-size:13px}
+input[type=range]{accent-color:var(--copper);width:100%}
+#list h3{margin:10px 0 4px;font:600 14px "Barlow Semi Condensed",sans-serif;color:#4d6670}
+#list button{display:block;width:100%;text-align:left;margin-bottom:3px;padding:5px 9px;font-size:14px}
+#list button.out{border-left:4px solid var(--copper)}
+#list button.sel{background:var(--steel)}
+#info{border-top:1px solid #c5d0d6;padding-top:10px;font-size:14px}
+#info p{margin:0}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;padding:3px 8px;border-radius:3px;font-size:13px;z-index:5}
+@media(max-width:700px){#ui{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:42%}}
+</style>
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas id="c" aria-label="Escena 3D del split"></canvas>
+<div id="tip" hidden></div>
+<aside id="ui">
+  <header>
+    <h1>Split 3500 frigorías</h1>
+    <p class="spec">≈ 4,07 kW de frío · 13.900 BTU/h · líneas de 1/4" y 3/8"</p>
+  </header>
+  <section class="row">
+    <button id="bOff" class="main">Desarmar todo</button>
+    <button id="bOn">Armar todo</button>
+  </section>
+  <label class="slider">Separación de piezas
+    <input id="rng" type="range" min="0" max="1" step="0.01" value="0">
+  </label>
+  <section class="row">
+    <button data-view="all" class="on">Conjunto</button>
+    <button data-view="int">Interior</button>
+    <button data-view="ext">Exterior</button>
+    <button id="bRun">Encender</button>
+  </section>
+  <div id="list"></div>
+  <article id="info"><h2>Tocá una pieza</h2><p>Hacé clic en el equipo o en la lista para separarla o volver a montarla. Arrastrá para girar, rueda para acercar.</p></article>
+</aside>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const $ = s => document.querySelector(s);
+const renderer = new THREE.WebGLRenderer({canvas:$('#c'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe3eaef);
+const cam = new THREE.PerspectiveCamera(45,1,.1,100);
+cam.position.set(.5,3.5,10.5);
+const ctl = new OrbitControls(cam,renderer.domElement);
+ctl.target.set(.5,1.4,.3); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI*.495;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a9aa6,1.1));
+const sun = new THREE.DirectionalLight(0xffffff,1.7);
+sun.position.set(4,9,7); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-9,right:9,top:7,bottom:-5}); scene.add(sun);
+
+// ---------- utilidades ----------
+const M = (c,o={}) => new THREE.MeshStandardMaterial({color:c,roughness:.5,metalness:.1,...o});
+const WHITE=M(0xf4f6f7,{roughness:.35}), STEEL=M(0xaab4ba,{metalness:.6,roughness:.4}),
+      COPPER=M(0xc8773a,{metalness:.8,roughness:.3}), DARK=M(0x2b3035), FIN=M(0xb9c9d6,{metalness:.5});
+function mesh(g,m,x=0,y=0,z=0){const s=new THREE.Mesh(g,m);s.position.set(x,y,z);s.castShadow=s.receiveShadow=true;return s}
+const box=(w,h,d,m,x,y,z)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z);
+function cyl(r,h,m,x,y,z,ax='y'){const s=mesh(new THREE.CylinderGeometry(r,r,h,28),m,x,y,z);
+  if(ax==='x')s.rotation.z=Math.PI/2; if(ax==='z')s.rotation.x=Math.PI/2; return s}
+const parts=[]; const clickable=[];
+function part(root,unit,name,desc,exp,items){
+  const g=new THREE.Group(); items.forEach(i=>g.add(i)); root.add(g);
+  const p={unit,name,desc,g,exp:new THREE.Vector3(...exp),v:0,t:0};
+  g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.userData.p=p;clickable.push(o)}});
+  parts.push(p); return p;
+}
+
+// ---------- entorno ----------
+const ground = mesh(new THREE.PlaneGeometry(30,16),M(0xc9d3d8),0,0,0); ground.rotation.x=-Math.PI/2; ground.castShadow=false; scene.add(ground);
+scene.add(box(4,3.8,.2,M(0xe8e1d6),-2.6,1.9,-.1));
+
+// ---------- unidad interior ----------
+const IN = new THREE.Group(); IN.position.set(-2.4,2.4,0); scene.add(IN);
+part(IN,'int','Placa de montaje','Chapa que se atornilla a la pared y sostiene toda la unidad interior.',[0,-1.2,0],
+  [box(1.8,.55,.03,STEEL,0,0,.015), box(1.7,.03,.05,STEEL,0,.2,.04)]);
+const blow = new THREE.Group(); blow.position.set(0,-.1,.22);
+blow.add(cyl(.03,1.55,STEEL,0,0,0,'x'));
+for(let i=0;i<18;i++){const pv=new THREE.Group();pv.rotation.x=i*Math.PI/9;const b=box(1.5,.012,.07,DARK,0,.1,0);b.rotation.x=.4;pv.add(b);blow.add(pv)}
+part(IN,'int','Turbina tangencial','Ventilador largo de aspas que mueve el aire a través del evaporador hacia la habitación.',[0,-.9,1],[blow]);
+part(IN,'int','Motor del ventilador','Motor eléctrico que hace girar la turbina.',[1.5,0,.3],[cyl(.07,.2,DARK,.9,-.1,.22,'x'),cyl(.02,.06,STEE
